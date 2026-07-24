@@ -115,7 +115,7 @@ exports.listLessons = async (req, res) => {
       const filter = {};
       
       if (req.query.moduleId) filter.moduleId = req.query.moduleId;
-      const lessons = await Lesson.find(filter).lean();
+      const lessons = await Lesson.find(filter).lean().sort({ order: 1 });
       return res.status(200).json(lessons);
     } catch (err) {
       return res.status(500).json({ error: err.message });
