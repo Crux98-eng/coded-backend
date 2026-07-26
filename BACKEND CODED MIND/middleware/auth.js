@@ -28,7 +28,7 @@ const authenticate = async (req, res, next) => {
       return res.status(401).json({ error: "Token missing" });
     }
 
-    // 🔥 IMPORTANT: true = checks token revocation (session invalidation support)
+    //  IMPORTANT: true = checks token revocation (session invalidation support)
     const decodedToken = await admin.auth().verifyIdToken(token, true);
 
     req.user = decodedToken;

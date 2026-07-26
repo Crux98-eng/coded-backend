@@ -7,7 +7,7 @@ import Layout from './layout.js';
  * @param {{name?: string}} props
  */
 export default function AccountBlockedEmail({ name = 'there' }) {
-  const appUrl = process.env.APP_URL || 'https://codedmastery.com';
+  const appUrl = 'https://www.codedmastery.com';
   const supportEmail = process.env.SUPPORT_EMAIL || 'sakalaeric87@gmail.com.com';
 
   return React.createElement(Layout, null,
