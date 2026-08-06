@@ -1,5 +1,5 @@
 
-
+const User = require('../models/User');
 // module.exports = { authenticate };
 const admin = require("firebase-admin");
 
@@ -30,9 +30,17 @@ const authenticate = async (req, res, next) => {
 
     //  IMPORTANT: true = checks token revocation (session invalidation support)
     const decodedToken = await admin.auth().verifyIdToken(token, true);
-
-    req.user = decodedToken;
-
+const user = await User.findOne({
+    uid: decodedToken.uid
+});
+ 
+ //pass the user data to the next middleware or route handler
+ req.user = {
+    ...decodedToken,
+    mongoId: user._id,
+    activeSessionId: user.activeSessionId,
+    
+};
     next();
   } catch (error) {
     console.error("Auth error:", error.message);

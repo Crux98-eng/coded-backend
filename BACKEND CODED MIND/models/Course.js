@@ -10,7 +10,8 @@ const courseSchema = new mongoose.Schema({
   isPublished: { type: Boolean, default: false },
   instructorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   createdAt: { type: Date, default: Date.now },
-  couseName :{type:String, required:true,default:'Java'}
+  couseName :{type:String, required:true,default:'Java'},
+ 
 });
 
 module.exports = mongoose.model('Course', courseSchema);

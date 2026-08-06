@@ -1,9 +1,12 @@
 const mongoose = require("mongoose");
-const Lessons = require("../models/Lesson"); // your model
-
+// const Lessons = require("../models/Lesson"); 
+const dotenv = require("dotenv");
+dotenv.config();
+const User = require("../models/User");
 mongoose.connect(process.env.MONGO_URI).then(() => {
   
   console.log('Connected to MongoDB');
+  migrate();
 }).catch(err => {
   console.error('MongoDB connection error:', err);
 });
@@ -11,15 +14,13 @@ mongoose.connect(process.env.MONGO_URI).then(() => {
 
 async function migrate() {
     try {
-        const result = await Lessons.updateMany(
+        const result = await User.updateMany(
             {
-                averageRating: { $exists: false }
+                activeSessionId: { $exists: false }
             },
             {
                 $set: {
-                    averageRating: 0,
-                    ratingSum: 0,
-                    totalRatings: 0
+                    activeSessionId: "1 "
                 }
             }
         );
@@ -33,4 +34,3 @@ async function migrate() {
     }
 }
 
-migrate();

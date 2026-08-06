@@ -9,7 +9,8 @@ const userSchema = new mongoose.Schema({
   subscription: { type: String, default: 'basic' }, // e.g., 'basic', 'premium'
   createdAt: { type: Date, default: Date.now },
   approvedAt: { type: Date, default: null },
-  course_name:{type:String ,required: true, unique: false}
+  course_name:{type:String ,required: true, unique: false},
+  activeSessionId: { type: String, default: null } // To track the active session 
 });
 
 module.exports = mongoose.model('User', userSchema);
