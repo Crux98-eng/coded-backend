@@ -14,7 +14,7 @@ const { sendUserInvoice } = require('../services/mailing');
 exports.register =async(req, res)=>{
   const { uid, email } = req.user;
   const { username, phone, plan,course_name} = req.body;
-  
+  console.log('Received registration data:', { uid, email, username, phone, plan, course_name });
   const newUser ={
     email:email? email : '',
     name:username ? username: '',

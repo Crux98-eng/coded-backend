@@ -5,7 +5,7 @@ const verifyFirebaseToken = require('../middleware/adminAuthVerification');
 const controller=require('../controllers/auth_controller')
 
 // Register: After Firebase Auth creates user, backend sets status PENDING
-router.post('/register', authenticate, controller.register);
+router.post('/register',authenticate, controller.register);
 
 // Login: Firebase verifies, backend checks rules
 router.post('/login', authenticate, controller.login);

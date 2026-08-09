@@ -37,8 +37,8 @@ const user = await User.findOne({
  //pass the user data to the next middleware or route handler
  req.user = {
     ...decodedToken,
-    mongoId: user._id,
-    activeSessionId: user.activeSessionId,
+    mongoId: user?._id|| null,
+    
     
 };
     next();
