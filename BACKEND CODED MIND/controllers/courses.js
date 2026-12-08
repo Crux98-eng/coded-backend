@@ -12,7 +12,7 @@ exports.createCourse = async (req, res) => {
 exports.listCourses = async (req, res) => {
   try {
     const courses = await Course.find().lean();
-    return res.status(200).json(courses);
+    return res.status(200).json({'courses':courses});
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -27,18 +27,20 @@ exports.getCourse = async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 };
+//get all courses
 exports.getAllcourses = async(req,res)=>{
   try {
     const courses =  await Course.find().lean();
     return res.status(200).json(courses);
-    
+
   } catch (error) {
     return res.status(500).json({ error: err.message });
   }
 }
+//update a course
 exports.updateCourse = async (req, res) => {
   try {
-    const allowed = (({ title, description, category, level, thumbnailUrl, price, isPublished }) => 
+    const allowed = (({ title, description, category, level, thumbnailUrl, price, isPublished }) =>
       ({ title, description, category, level, thumbnailUrl, price, isPublished }))(req.body);
     const course = await Course.findByIdAndUpdate(req.params.id, allowed, { new: true, runValidators: true });
     if (!course) return res.status(404).json({ error: 'Course not found' });
@@ -47,7 +49,7 @@ exports.updateCourse = async (req, res) => {
     return res.status(400).json({ error: err.message });
   }
 };
-
+//delete a course
 exports.deleteCourse = async (req, res) => {
   try {
 
@@ -60,6 +62,7 @@ exports.deleteCourse = async (req, res) => {
   }
 };
 
+//get java courses
 exports.getJava = async(req, res)=>{
   try{
 
@@ -70,6 +73,7 @@ exports.getJava = async(req, res)=>{
    return res.status(500).json({ error: err.message });
   }
 }
+//get c++ courses
 exports.getCplusPlus = async(req,res)=>{
   try{
 

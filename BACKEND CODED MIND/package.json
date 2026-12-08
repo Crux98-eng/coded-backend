@@ -4,7 +4,7 @@
   "description": "a learning site backend",
   "main": "index.js",
   "scripts": {
-    "test": "test",
+    "test": "node --test",
     "start": "nodemon server.js"
   },
   "author": "eric",

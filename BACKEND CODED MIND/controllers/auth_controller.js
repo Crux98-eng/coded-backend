@@ -8,12 +8,16 @@ const {sendUserEmailBlocking} = require('../services/mailing')
 const verifyFirebaseToken = require('../middleware/adminAuthVerification');
 const {getUserRole} = require('../utils/get_user_role');
 const { sendUserInvoice } = require('../services/mailing');
+const crypto = require('crypto');
+const Ambassador = require('../models/Ambassador');
+const AmbassadorReferral = require('../models/AmbassadorReferral');
 
 
 //the registration controller
 exports.register =async(req, res)=>{
   const { uid, email } = req.user;
   const { username, phone, plan,course_name} = req.body;
+  const referralCode = req.body.ref || req.query.ref || req.headers['x-referral-code'];
   console.log('Received registration data:', { uid, email, username, phone, plan, course_name });
   const newUser ={
     email:email? email : '',
@@ -34,10 +38,37 @@ try{
       return res.status(400).json({ error: 'User already registered' });
     }
 
+    if (referralCode) {
+      const ambassador = await Ambassador.findOne({
+        referralCode: String(referralCode).trim().toUpperCase(),
+        status: 'approved'
+      });
+      if (!ambassador) {
+        return res.status(400).json({ error: 'Invalid or inactive referral code' });
+      }
+      if (ambassador.firebaseUid === uid) {
+        return res.status(400).json({ error: 'An ambassador cannot refer themselves' });
+      }
+      const existingReferral = await AmbassadorReferral.findOne({
+        referredFirebaseUid: uid
+      });
+      if (existingReferral) {
+        return res.status(409).json({ error: 'Referral attribution already exists' });
+      }
+    }
+
     // Create user with PENDING status
     const user = new User({ uid, email, name:username, phone, status: 'PENDING', subscription: plan, course_name:course_name });
     //console.log('Saving user:', user);
     await user.save();
+    if (referralCode) {
+      await AmbassadorReferral.create({
+        ambassadorId: (await Ambassador.findOne({ referralCode: String(referralCode).trim().toUpperCase(), status: 'approved' }))._id,
+        referredUserId: user._id,
+        referredFirebaseUid: uid,
+        referralCode: String(referralCode).trim().toUpperCase()
+      });
+    }
     // console.log('User saved successfully');
      
     res.status(201).json({ message: 'User registered, pending approval', user });

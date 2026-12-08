@@ -9,7 +9,9 @@ const modulesRoutes = require('./routes/modules');
 const lessonsRoutes = require('./routes/lessons');
 const materialsRoutes = require('./routes/materials');
 const suggestionsRoutes = require('./routes/suggestions');
-
+const Metrics = require('./routes/metrics')
+const ambassadorRoutes = require('./routes/ambassadorRoutes');
+const ambassadorAdminRoutes = require('./routes/ambassadorAdminRoutes');
 dotenv.config();
 
 //console.log('GOOGLE_APP_PASSWORD loaded:', process.env.GOOGLE_APP_PASSWORD ? 'Yes' : 'No');
@@ -24,7 +26,7 @@ app.use(express.json());
 
 // Connect to MongoDB
 mongoose.connect(process.env.MONGO_URI).then(() => {
-  
+
   console.log('Connected to MongoDB');
 }).catch(err => {
   console.error('MongoDB connection error:', err);
@@ -38,6 +40,9 @@ app.use('/modules', modulesRoutes);
 app.use('/lessons', lessonsRoutes);
 app.use('/materials', materialsRoutes);
 app.use('/suggestions', suggestionsRoutes);
+app.use('/metrics', Metrics);
+app.use('/api/ambassadors', ambassadorRoutes);
+app.use('/api/admin', ambassadorAdminRoutes);
 
 app.get('/', (req, res) => {
   res.send('Backend for Coded Mind - REGISTER -> APPROVE -> LOGIN flow');
