@@ -1,8 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const React = require('react');
+const { render } = require('@react-email/render');
+const admin = require('firebase-admin');
+if (!admin.apps.length) {
+  admin.initializeApp({ projectId: 'test-project' });
+}
 const Ambassador = require('../models/Ambassador');
 const { optionalAuthenticate } = require('../middleware/auth');
 const ambassadorController = require('../controllers/ambassadorController');
+const mailing = require('../services/mailing');
 const { createAmbassadorId, createReadableReferralCode } = require('../utils/referralGenerator');
 const { calculateCommissionAmount } = require('../services/ambassadorService');
 
@@ -170,4 +177,82 @@ test('apply rejects duplicate unregistered application by email', async (t) => {
 
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.status, 'pending');
+});
+
+test('ambassador approval and rejection email templates render with existing Layout', async () => {
+  const { default: AmbassadorApprovedEmail } = await import('../src/services/email/templates/ambassadorApproved.js');
+  const { default: AmbassadorRejectedEmail } = await import('../src/services/email/templates/ambassadorRejected.js');
+
+  const approvedHtml = await render(
+    React.createElement(AmbassadorApprovedEmail, {
+      name: 'Alex Student',
+      ambassadorId: 'CMA-000001',
+      referralCode: 'ALEX123456',
+      referralUrl: 'https://codedmastery.com/register?ref=ALEX123456'
+    })
+  );
+  assert.match(approvedHtml, /Welcome aboard, Alex Student!/);
+  assert.match(approvedHtml, /CMA-000001/);
+  assert.match(approvedHtml, /ALEX123456/);
+
+  const rejectedHtml = await render(
+    React.createElement(AmbassadorRejectedEmail, {
+      name: 'Alex Student',
+      reason: 'Incomplete application details'
+    })
+  );
+  assert.match(rejectedHtml, /Hi Alex Student, your application was not approved/);
+  assert.match(rejectedHtml, /Incomplete application details/);
+});
+
+test('approve and reject send emails via existing mailing service', async (t) => {
+  const approvedDoc = {
+    ambassadorId: 'CMA-000001',
+    status: 'pending',
+    personalInfo: { fullName: 'Alex Student', email: 'alex@example.com' },
+    async save() {
+      return this;
+    }
+  };
+
+  t.mock.method(Ambassador, 'findById', async () => approvedDoc);
+  t.mock.method(Ambassador, 'exists', async () => false);
+  const approvedEmailMock = t.mock.method(mailing, 'sendAmbassadorApprovedEmail', async () => ({ id: 'email_1' }));
+
+  const approveRes = createMockRes();
+  await ambassadorController.approve({ params: { id: 'amb_1' }, user: { uid: 'admin_1' } }, approveRes);
+
+  assert.equal(approveRes.statusCode, 200);
+  assert.equal(approvedEmailMock.mock.callCount(), 1);
+  assert.equal(approvedEmailMock.mock.calls[0].arguments[0].email, 'alex@example.com');
+  assert.equal(approvedEmailMock.mock.calls[0].arguments[0].name, 'Alex Student');
+  assert.equal(approvedEmailMock.mock.calls[0].arguments[0].ambassadorId, 'CMA-000001');
+  assert.ok(approvedEmailMock.mock.calls[0].arguments[0].referralCode);
+  assert.ok(approvedEmailMock.mock.calls[0].arguments[0].referralUrl);
+
+  const rejectedDoc = {
+    ambassadorId: 'CMA-000002',
+    status: 'pending',
+    personalInfo: { fullName: 'Sam Student', email: 'sam@example.com' },
+    async save() {
+      return this;
+    }
+  };
+
+  t.mock.method(Ambassador, 'findById', async () => rejectedDoc);
+  const rejectedEmailMock = t.mock.method(mailing, 'sendAmbassadorRejectedEmail', async () => ({ id: 'email_2' }));
+
+  const rejectRes = createMockRes();
+  await ambassadorController.reject(
+    { params: { id: 'amb_2' }, body: { reason: 'Needs more reach' }, user: { uid: 'admin_1' } },
+    rejectRes
+  );
+
+  assert.equal(rejectRes.statusCode, 200);
+  assert.equal(rejectedEmailMock.mock.callCount(), 1);
+  assert.deepEqual(rejectedEmailMock.mock.calls[0].arguments[0], {
+    email: 'sam@example.com',
+    name: 'Sam Student',
+    reason: 'Needs more reach'
+  });
 });

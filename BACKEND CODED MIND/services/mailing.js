@@ -44,4 +44,6 @@ module.exports = {
   sendUserInvoice: async (payload) => safeCall('sendUserInvoice', payload),
   sendUserEmailBlocking: async (payload) => safeCall('sendUserEmailBlocking', payload),
   sendWelcomeEmail: async (payload) => safeCall('sendWelcomeEmail', payload),
+  sendAmbassadorApprovedEmail: async (payload) => safeCall('sendAmbassadorApprovedEmail', payload),
+  sendAmbassadorRejectedEmail: async (payload) => safeCall('sendAmbassadorRejectedEmail', payload),
 };

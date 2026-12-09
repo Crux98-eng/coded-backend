@@ -8,6 +8,7 @@ const AmbassadorPayoutDetail = require('../models/AmbassadorPayoutDetail');
 const AmbassadorCommissionSetting = require('../models/AmbassadorCommissionSetting');
 const { createAmbassadorId, createReadableReferralCode } = require('../utils/referralGenerator');
 const { decimalString, getCommissionSettings } = require('../services/ambassadorService');
+const mailing = require('../services/mailing');
 
 function paginate(req) {
   const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -248,6 +249,15 @@ exports.approve = async (req, res) => {
   ambassador.approvedBy = req.user.uid;
   ambassador.rejectionReason = '';
   await ambassador.save();
+  if (ambassador.personalInfo?.email) {
+    await mailing.sendAmbassadorApprovedEmail({
+      email: ambassador.personalInfo.email,
+      name: ambassador.personalInfo.fullName,
+      ambassadorId: ambassador.ambassadorId,
+      referralCode: ambassador.referralCode,
+      referralUrl: ambassador.referralUrl
+    });
+  }
   res.json({ message: 'Ambassador approved', ambassador });
 };
 
@@ -255,10 +265,17 @@ exports.reject = async (req, res) => {
   const ambassador = await Ambassador.findById(req.params.id);
   if (!ambassador) return res.status(404).json({ error: 'Ambassador not found' });
   ambassador.status = 'rejected';
-  ambassador.rejectionReason = String(req.body.reason || '');
+  ambassador.rejectionReason = String(req.body?.reason || '');
   ambassador.referralCode = undefined;
   ambassador.referralUrl = '';
   await ambassador.save();
+  if (ambassador.personalInfo?.email) {
+    await mailing.sendAmbassadorRejectedEmail({
+      email: ambassador.personalInfo.email,
+      name: ambassador.personalInfo.fullName,
+      reason: ambassador.rejectionReason
+    });
+  }
   res.json({ message: 'Ambassador rejected', ambassador });
 };
 

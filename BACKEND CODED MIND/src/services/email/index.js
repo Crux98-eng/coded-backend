@@ -5,6 +5,8 @@ import AccountApprovedEmail from './templates/accountApproved.js';
 import InvoiceEmail from './templates/invoice.js';
 import AccountBlockedEmail from './templates/accountBlocked.js';
 import WelcomeEmail from './templates/welcome.js';
+import AmbassadorApprovedEmail from './templates/ambassadorApproved.js';
+import AmbassadorRejectedEmail from './templates/ambassadorRejected.js';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 
@@ -114,5 +116,43 @@ export async function sendWelcomeEmail(payload) {
     to: email,
     subject: 'Welcome to our learning platform',
     react: React.createElement(WelcomeEmail, { name }),
+  });
+}
+
+/**
+ * Notify an ambassador applicant that their account has been approved.
+ * @param {string|Object} payload - Recipient email or object with email, name, ambassadorId, referralCode, and referralUrl.
+ * @returns {Promise<unknown>}
+ */
+export async function sendAmbassadorApprovedEmail(payload) {
+  const { email, name, ambassadorId, referralCode, referralUrl } = resolvePayload(payload);
+
+  if (!email) {
+    throw new Error('Missing recipient email for ambassador approval email.');
+  }
+
+  return sendEmail({
+    to: email,
+    subject: 'Your ambassador account has been approved 🎉',
+    react: React.createElement(AmbassadorApprovedEmail, { name, ambassadorId, referralCode, referralUrl }),
+  });
+}
+
+/**
+ * Notify an ambassador applicant that their application was rejected.
+ * @param {string|Object} payload - Recipient email or object with email, name, and reason.
+ * @returns {Promise<unknown>}
+ */
+export async function sendAmbassadorRejectedEmail(payload) {
+  const { email, name, reason } = resolvePayload(payload);
+
+  if (!email) {
+    throw new Error('Missing recipient email for ambassador rejection email.');
+  }
+
+  return sendEmail({
+    to: email,
+    subject: 'Update on your ambassador application',
+    react: React.createElement(AmbassadorRejectedEmail, { name, reason }),
   });
 }
