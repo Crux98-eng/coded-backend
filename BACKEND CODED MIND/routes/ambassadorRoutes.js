@@ -1,10 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { authenticate } = require('../middleware/auth');
-const requireAdmin = require('../middleware/requireAdmin');
+const { authenticate, optionalAuthenticate } = require('../middleware/auth');
 const controller = require('../controllers/ambassadorController');
 
-router.post('/apply', authenticate, controller.apply);
+router.post('/apply', optionalAuthenticate, controller.apply);
 router.get('/me', authenticate, controller.me);
 router.get('/dashboard', authenticate, controller.dashboard);
 router.get('/referrals', authenticate, controller.referrals);

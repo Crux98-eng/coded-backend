@@ -49,4 +49,18 @@ const user = await User.findOne({
   }
 };
 
-module.exports = { authenticate };
+const optionalAuthenticate = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return next();
+  }
+
+  const token = authHeader.split(" ")[1];
+  if (!token || token === "null" || token === "undefined") {
+    return next();
+  }
+
+  return authenticate(req, res, next);
+};
+
+module.exports = { authenticate, optionalAuthenticate };

@@ -17,61 +17,76 @@ function paginate(req) {
 
 async function findAmbassadorForUser(req) {
   if (!req.user) return null;
-  if (req.user.mongoId) return Ambassador.findOne({ userId: req.user.mongoId });
-  return Ambassador.findOne({ $or: [{ firebaseUid: req.user.uid }, { 'personalInfo.email': req.user.email }] });
+  const conditions = [];
+  if (req.user.mongoId) conditions.push({ userId: req.user.mongoId });
+  if (req.user.uid) conditions.push({ firebaseUid: req.user.uid });
+  if (req.user.email) {
+    conditions.push({ 'personalInfo.email': String(req.user.email).trim().toLowerCase() });
+  }
+  if (conditions.length === 0) return null;
+  return Ambassador.findOne({ $or: conditions });
 }
 
 exports.apply = async (req, res) => {
   try {
-    const user = await User.findById(req.user.mongoId);
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    const existing = await Ambassador.findOne({ userId: user._id });
-    if (existing) return res.status(409).json({ error: 'Ambassador application already exists', status: existing.status });
+    const user = req.user?.mongoId ? await User.findById(req.user.mongoId) : null;
 
     const {
-      fullName, phone, whatsappNumber, institution, programme, yearOfStudy, campus,
-      expectedGraduationYear, reason, socialMediaPlatforms, instagramUsername,
+      fullName, email, phone, whatsappNumber, institution, programme, campus,
+      reason, socialMediaPlatforms, instagramUsername,
       facebookProfile, tiktokUsername, preferredPromotionMethods,
       previousMarketingExperience, hoursPerWeek, campusActivities,
       termsAccepted, dataConsent
     } = req.body;
 
-    if (!fullName || !institution || !programme || !yearOfStudy || !phone || !whatsappNumber ||
+    const rawEmail = user?.email || req.user?.email || email;
+    const normalizedEmail = rawEmail ? String(rawEmail).trim().toLowerCase() : '';
+
+    if (!fullName || !normalizedEmail || !institution || !programme || !phone || !whatsappNumber ||
         !reason || !preferredPromotionMethods || termsAccepted !== true || dataConsent !== true ||
         hoursPerWeek == null || campusActivities == null) {
       return res.status(400).json({ error: 'Missing required ambassador application fields' });
     }
 
-    const count = await Ambassador.countDocuments();
-    let ambassador;
-    let sequence = count + 1;
-    do {
-      const ambassadorId = createAmbassadorId(sequence++);
-      ambassador = await Ambassador.findOne({ ambassadorId });
-      if (!ambassador) {
-        ambassador = new Ambassador({
-          userId: user._id,
-          firebaseUid: req.user.uid,
-          ambassadorId,
-          personalInfo: { fullName, email: user.email, phone, whatsappNumber },
-          academicInfo: { institution, programme, yearOfStudy, campus: campus || '', expectedGraduationYear: expectedGraduationYear || '' },
-          marketingInfo: {
-            reason,
-            socialMediaPlatforms: Array.isArray(socialMediaPlatforms) ? socialMediaPlatforms : [],
-            instagramUsername: instagramUsername || '',
-            facebookProfile: facebookProfile || '',
-            tiktokUsername: tiktokUsername || '',
-            preferredPromotionMethods: Array.isArray(preferredPromotionMethods) ? preferredPromotionMethods : [],
-            previousMarketingExperience: previousMarketingExperience || ''
-          },
-          availability: { hoursPerWeek: Number(hoursPerWeek), campusActivities: Boolean(campusActivities) },
-          agreements: { termsAccepted: true, dataConsent: true },
-          status: 'pending'
-        });
-      }
-    } while (false);
+    const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const duplicateConditions = [{ 'personalInfo.email': new RegExp(`^${escapedEmail}$`, 'i') }];
+    if (user?._id) duplicateConditions.push({ userId: user._id });
+    if (req.user?.uid) duplicateConditions.push({ firebaseUid: req.user.uid });
 
+    const existing = await Ambassador.findOne({ $or: duplicateConditions });
+    if (existing) {
+      return res.status(409).json({ error: 'Ambassador application already exists', status: existing.status });
+    }
+
+    const count = await Ambassador.countDocuments();
+    let sequence = count + 1;
+    let ambassadorId = createAmbassadorId(sequence++);
+    while (await Ambassador.findOne({ ambassadorId })) {
+      ambassadorId = createAmbassadorId(sequence++);
+    }
+
+    const ambassadorData = {
+      ambassadorId,
+      personalInfo: { fullName, email: normalizedEmail, phone, whatsappNumber },
+      academicInfo: { institution, programme, campus: campus || '' },
+      marketingInfo: {
+        reason,
+        socialMediaPlatforms: Array.isArray(socialMediaPlatforms) ? socialMediaPlatforms : [],
+        instagramUsername: instagramUsername || '',
+        facebookProfile: facebookProfile || '',
+        tiktokUsername: tiktokUsername || '',
+        preferredPromotionMethods: Array.isArray(preferredPromotionMethods) ? preferredPromotionMethods : [],
+        previousMarketingExperience: previousMarketingExperience || ''
+      },
+      availability: { hoursPerWeek: Number(hoursPerWeek), campusActivities: Boolean(campusActivities) },
+      agreements: { termsAccepted: true, dataConsent: true },
+      status: 'pending'
+    };
+
+    if (user?._id) ambassadorData.userId = user._id;
+    if (req.user?.uid) ambassadorData.firebaseUid = req.user.uid;
+
+    const ambassador = new Ambassador(ambassadorData);
     await ambassador.save();
     res.status(201).json({ message: 'Ambassador application submitted', ambassador });
   } catch (error) {
@@ -284,7 +299,7 @@ exports.attachReferral = async ({ referralCode, referredUserId, referredFirebase
     status: 'approved'
   });
   if (!ambassador) return null;
-  if (ambassador.firebaseUid === referredFirebaseUid) {
+  if (ambassador.firebaseUid && referredFirebaseUid && ambassador.firebaseUid === referredFirebaseUid) {
     const error = new Error('An ambassador cannot refer themselves');
     error.code = 'SELF_REFERRAL';
     throw error;

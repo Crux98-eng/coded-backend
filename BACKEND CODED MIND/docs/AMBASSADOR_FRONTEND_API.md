@@ -1,6 +1,6 @@
 # Ambassador Frontend API Guide
 
-This guide documents the ambassador API currently available in the backend. Ambassador accounts are separate records linked to an existing student `User`; applying does not create another Firebase account.
+This guide documents the ambassador API currently available in the backend. Ambassador applications can be submitted by unregistered applicants (no token required) or linked to an existing student `User`; applying does not create a Firebase account.
 
 ## Setup
 
@@ -12,14 +12,14 @@ const AMBASSADOR_API = `${API_ORIGIN}/api/ambassadors`;
 const ADMIN_API = `${API_ORIGIN}/api/admin`;
 ```
 
-Every ambassador endpoint requires a Firebase ID token:
+Except for `POST /api/ambassadors/apply` (which does not require a token, though an optional Firebase ID token is supported), all ambassador view/dashboard endpoints require a Firebase ID token:
 
 ```http
 Authorization: Bearer <firebase-id-token>
 Content-Type: application/json
 ```
 
-Admin endpoints require a token whose Firebase custom claims include `admin: true`. Do not send a user ID or ambassador ID as proof of ownership; the backend resolves the signed-in ambassador from the token.
+Admin endpoints (for viewing applications and approving/rejecting) require a token whose Firebase custom claims include `admin: true`. Do not send a user ID or ambassador ID as proof of ownership; the backend resolves the signed-in ambassador from the token.
 
 ## Student/Ambassador Endpoints
 
@@ -27,18 +27,18 @@ Admin endpoints require a token whose Firebase custom claims include `admin: tru
 
 `POST /api/ambassadors/apply`
 
-The applicant must already be registered and authenticated. Email is taken from the existing account; do not send a user ID or email to set account identity.
+No authentication token is required. Unregistered applicants can submit directly by providing `email` in the JSON body. If an optional `Authorization: Bearer <firebase-id-token>` header is provided, email is taken from the authenticated account and the application is linked to that user.
 
 Required JSON fields:
 
 ```json
 {
   "fullName": "Alex Student",
+  "email": "alex@example.com",
   "phone": "+260...",
   "whatsappNumber": "+260...",
   "institution": "Example University",
   "programme": "Computer Science",
-  "yearOfStudy": "2",
   "reason": "I want to support students on campus.",
   "preferredPromotionMethods": ["Campus promotions", "Social media"],
   "hoursPerWeek": 5,
@@ -53,7 +53,6 @@ Optional fields:
 ```json
 {
   "campus": "Main campus",
-  "expectedGraduationYear": "2028",
   "socialMediaPlatforms": ["Instagram", "TikTok"],
   "instagramUsername": "alex",
   "facebookProfile": "",
