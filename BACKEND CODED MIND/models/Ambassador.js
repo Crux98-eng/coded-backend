@@ -1,12 +1,10 @@
 const mongoose = require('mongoose');
 
 const ambassadorSchema = new mongoose.Schema({
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', unique: true, sparse: true, index: true },
-  firebaseUid: { type: String, unique: true, sparse: true, index: true },
   ambassadorId: { type: String, required: true, unique: true, index: true },
   personalInfo: {
     fullName: { type: String, required: true },
-    email: { type: String, required: true, trim: true, lowercase: true, index: true },
+    email: { type: String, required: true, trim: true, lowercase: true, unique: true, index: true },
     phone: { type: String, required: true },
     whatsappNumber: { type: String, required: true }
   },

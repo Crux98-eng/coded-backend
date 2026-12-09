@@ -46,13 +46,12 @@ test('commission calculation uses decimal-safe minor units', () => {
   assert.equal(calculateCommissionAmount('0.05', '0.10'), '0.00');
 });
 
-test('ambassador schema omits yearOfStudy and expectedGraduationYear and allows unregistered applicants', () => {
+test('ambassador schema omits yearOfStudy, expectedGraduationYear, userId, and firebaseUid', () => {
   assert.equal(Ambassador.schema.path('academicInfo.yearOfStudy'), undefined);
   assert.equal(Ambassador.schema.path('academicInfo.expectedGraduationYear'), undefined);
-  assert.equal(Ambassador.schema.path('userId').options.required, undefined);
-  assert.equal(Ambassador.schema.path('userId').options.sparse, true);
-  assert.equal(Ambassador.schema.path('firebaseUid').options.required, undefined);
-  assert.equal(Ambassador.schema.path('firebaseUid').options.sparse, true);
+  assert.equal(Ambassador.schema.path('userId'), undefined);
+  assert.equal(Ambassador.schema.path('firebaseUid'), undefined);
+  assert.equal(Ambassador.schema.path('personalInfo.email').options.unique, true);
 
   const doc = new Ambassador({
     ambassadorId: 'CMA-000001',

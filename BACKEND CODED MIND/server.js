@@ -25,9 +25,23 @@ app.use(express.json());
 
 
 // Connect to MongoDB
-mongoose.connect(process.env.MONGO_URI).then(() => {
-
+mongoose.connect(process.env.MONGO_URI).then(async () => {
   console.log('Connected to MongoDB');
+  try {
+    const Ambassador = require('./models/Ambassador');
+    for (const indexName of ['userId_1', 'firebaseUid_1']) {
+      try {
+        await Ambassador.collection.dropIndex(indexName);
+      } catch (indexErr) {
+        if (indexErr.code !== 27 && indexErr.codeName !== 'IndexNotFound') {
+          console.warn(`Could not drop legacy ${indexName} index:`, indexErr.message);
+        }
+      }
+    }
+    await Ambassador.syncIndexes();
+  } catch (err) {
+    console.warn('Ambassador index sync skipped:', err.message);
+  }
 }).catch(err => {
   console.error('MongoDB connection error:', err);
 });

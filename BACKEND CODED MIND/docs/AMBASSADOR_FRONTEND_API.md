@@ -1,6 +1,6 @@
 # Ambassador Frontend API Guide
 
-This guide documents the ambassador API currently available in the backend. Ambassador applications can be submitted by unregistered applicants (no token required) or linked to an existing student `User`; applying does not create a Firebase account.
+This guide documents the ambassador API currently available in the backend. Ambassador records are standalone applications identified by email and `ambassadorId` (without referencing `User`); applying does not create a Firebase account.
 
 ## Setup
 
@@ -27,7 +27,7 @@ Admin endpoints (for viewing applications and approving/rejecting) require a tok
 
 `POST /api/ambassadors/apply`
 
-No authentication token is required. Unregistered applicants can submit directly by providing `email` in the JSON body. If an optional `Authorization: Bearer <firebase-id-token>` header is provided, email is taken from the authenticated account and the application is linked to that user.
+No authentication token is required. Unregistered applicants can submit directly by providing `email` in the JSON body. If an optional `Authorization: Bearer <firebase-id-token>` header is provided, email is taken from the authenticated account.
 
 Required JSON fields:
 

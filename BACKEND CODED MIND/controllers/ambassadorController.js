@@ -18,20 +18,19 @@ function paginate(req) {
 
 async function findAmbassadorForUser(req) {
   if (!req.user) return null;
-  const conditions = [];
-  if (req.user.mongoId) conditions.push({ userId: req.user.mongoId });
-  if (req.user.uid) conditions.push({ firebaseUid: req.user.uid });
-  if (req.user.email) {
-    conditions.push({ 'personalInfo.email': String(req.user.email).trim().toLowerCase() });
+  let email = req.user.email;
+  if (!email && req.user.mongoId) {
+    const user = await User.findById(req.user.mongoId).select('email');
+    email = user?.email;
   }
-  if (conditions.length === 0) return null;
-  return Ambassador.findOne({ $or: conditions });
+  if (!email) return null;
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return Ambassador.findOne({ 'personalInfo.email': new RegExp(`^${escapedEmail}$`, 'i') });
 }
 
 exports.apply = async (req, res) => {
   try {
-    const user = req.user?.mongoId ? await User.findById(req.user.mongoId) : null;
-
     const {
       fullName, email, phone, whatsappNumber, institution, programme, campus,
       reason, socialMediaPlatforms, instagramUsername,
@@ -40,7 +39,11 @@ exports.apply = async (req, res) => {
       termsAccepted, dataConsent
     } = req.body;
 
-    const rawEmail = user?.email || req.user?.email || email;
+    let rawEmail = req.user?.email || email;
+    if (!rawEmail && req.user?.mongoId) {
+      const user = await User.findById(req.user.mongoId).select('email');
+      rawEmail = user?.email;
+    }
     const normalizedEmail = rawEmail ? String(rawEmail).trim().toLowerCase() : '';
 
     if (!fullName || !normalizedEmail || !institution || !programme || !phone || !whatsappNumber ||
@@ -50,11 +53,9 @@ exports.apply = async (req, res) => {
     }
 
     const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const duplicateConditions = [{ 'personalInfo.email': new RegExp(`^${escapedEmail}$`, 'i') }];
-    if (user?._id) duplicateConditions.push({ userId: user._id });
-    if (req.user?.uid) duplicateConditions.push({ firebaseUid: req.user.uid });
-
-    const existing = await Ambassador.findOne({ $or: duplicateConditions });
+    const existing = await Ambassador.findOne({
+      'personalInfo.email': new RegExp(`^${escapedEmail}$`, 'i')
+    });
     if (existing) {
       return res.status(409).json({ error: 'Ambassador application already exists', status: existing.status });
     }
@@ -66,7 +67,7 @@ exports.apply = async (req, res) => {
       ambassadorId = createAmbassadorId(sequence++);
     }
 
-    const ambassadorData = {
+    const ambassador = new Ambassador({
       ambassadorId,
       personalInfo: { fullName, email: normalizedEmail, phone, whatsappNumber },
       academicInfo: { institution, programme, campus: campus || '' },
@@ -82,12 +83,8 @@ exports.apply = async (req, res) => {
       availability: { hoursPerWeek: Number(hoursPerWeek), campusActivities: Boolean(campusActivities) },
       agreements: { termsAccepted: true, dataConsent: true },
       status: 'pending'
-    };
+    });
 
-    if (user?._id) ambassadorData.userId = user._id;
-    if (req.user?.uid) ambassadorData.firebaseUid = req.user.uid;
-
-    const ambassador = new Ambassador(ambassadorData);
     await ambassador.save();
     res.status(201).json({ message: 'Ambassador application submitted', ambassador });
   } catch (error) {
@@ -219,14 +216,14 @@ exports.adminList = async (req, res) => {
     ];
   }
   const [items, total] = await Promise.all([
-    Ambassador.find(query).populate('userId', 'name email uid status').sort({ applicationDate: -1 }).skip(skip).limit(limit),
+    Ambassador.find(query).sort({ applicationDate: -1 }).skip(skip).limit(limit),
     Ambassador.countDocuments(query)
   ]);
   res.json({ items, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
 };
 
 exports.adminGet = async (req, res) => {
-  const ambassador = await Ambassador.findById(req.params.id).populate('userId', 'name email uid status');
+  const ambassador = await Ambassador.findById(req.params.id);
   if (!ambassador) return res.status(404).json({ error: 'Ambassador not found' });
   res.json({ ambassador });
 };
@@ -309,14 +306,14 @@ exports.adminPerformance = async (req, res) => {
   res.json({ ambassador, referrals, converted, commissions });
 };
 
-exports.attachReferral = async ({ referralCode, referredUserId, referredFirebaseUid }) => {
+exports.attachReferral = async ({ referralCode, referredUserId, referredFirebaseUid, referredEmail }) => {
   if (!referralCode) return null;
   const ambassador = await Ambassador.findOne({
     referralCode: String(referralCode).trim().toUpperCase(),
     status: 'approved'
   });
   if (!ambassador) return null;
-  if (ambassador.firebaseUid && referredFirebaseUid && ambassador.firebaseUid === referredFirebaseUid) {
+  if (referredEmail && ambassador.personalInfo?.email?.toLowerCase() === String(referredEmail).trim().toLowerCase()) {
     const error = new Error('An ambassador cannot refer themselves');
     error.code = 'SELF_REFERRAL';
     throw error;

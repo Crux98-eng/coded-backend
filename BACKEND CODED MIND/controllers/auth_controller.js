@@ -46,8 +46,7 @@ try{
       if (!ambassador) {
         return res.status(400).json({ error: 'Invalid or inactive referral code' });
       }
-      if ((ambassador.firebaseUid && ambassador.firebaseUid === uid) ||
-          (email && ambassador.personalInfo?.email?.toLowerCase() === String(email).trim().toLowerCase())) {
+      if (email && ambassador.personalInfo?.email?.toLowerCase() === String(email).trim().toLowerCase()) {
         return res.status(400).json({ error: 'An ambassador cannot refer themselves' });
       }
       const existingReferral = await AmbassadorReferral.findOne({
@@ -62,15 +61,6 @@ try{
     const user = new User({ uid, email, name:username, phone, status: 'PENDING', subscription: plan, course_name:course_name });
     //console.log('Saving user:', user);
     await user.save();
-    if (email) {
-      await Ambassador.updateOne(
-        {
-          'personalInfo.email': String(email).trim().toLowerCase(),
-          $or: [{ userId: { $exists: false } }, { userId: null }]
-        },
-        { $set: { userId: user._id, firebaseUid: uid } }
-      );
-    }
     if (referralCode) {
       await AmbassadorReferral.create({
         ambassadorId: (await Ambassador.findOne({ referralCode: String(referralCode).trim().toUpperCase(), status: 'approved' }))._id,
