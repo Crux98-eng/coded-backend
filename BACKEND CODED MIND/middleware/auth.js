@@ -2,6 +2,8 @@
 const User = require('../models/User');
 // module.exports = { authenticate };
 const admin = require("firebase-admin");
+const { logger } = require('../services/logger');
+const { logFirebaseFailure } = require('../services/systemLogger');
 
 // Initialize Firebase Admin
 if (!admin.apps.length) {
@@ -43,7 +45,15 @@ const user = await User.findOne({
 };
     next();
   } catch (error) {
-    console.error("Auth error:", error.message);
+    if (error?.code && !String(error.code).startsWith('auth/id-token') && error.code !== 'auth/argument-error') {
+      logFirebaseFailure('verifyIdToken', error, { requestId: req.requestId || null });
+    } else {
+      logger.warn('Firebase token verification failed', {
+        requestId: req.requestId || null,
+        code: error?.code || null,
+        errorMessage: error?.message,
+      });
+    }
 
     return res.status(401).json({ error: "TOKEN_EXPIRED" });
   }

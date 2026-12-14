@@ -11,6 +11,7 @@ const { sendUserInvoice } = require('../services/mailing');
 const crypto = require('crypto');
 const Ambassador = require('../models/Ambassador');
 const AmbassadorReferral = require('../models/AmbassadorReferral');
+const { ACTIVITY_EVENTS, logActivityFromRequest } = require('../services/activityLogger');
 
 
 //the registration controller
@@ -72,6 +73,19 @@ try{
     // console.log('User saved successfully');
      
     res.status(201).json({ message: 'User registered, pending approval', user });
+    void logActivityFromRequest(req, {
+      eventType: ACTIVITY_EVENTS.USER_REGISTERED,
+      action: 'USER_REGISTERED',
+      userId: user._id,
+      firebaseUid: uid,
+      statusCode: 201,
+      description: 'User registered with pending approval status',
+      metadata: {
+        course_name: user.course_name,
+        subscription: user.subscription,
+        referred: Boolean(referralCode),
+      },
+    });
     // send the email to the admin
     sendAdminApprovalEmail(newUser);
     // send the email to the user with the invoice
@@ -95,6 +109,13 @@ exports .login = async (req, res) => {
     const user = await User.findOne({ uid });
     
     if (!user) {
+      void logActivityFromRequest(req, {
+        eventType: ACTIVITY_EVENTS.LOGIN_FAILED,
+        action: 'LOGIN_FAILED',
+        firebaseUid: uid,
+        statusCode: 404,
+        description: 'Login attempted for unregistered Firebase user',
+      });
       return res.status(404).json({ error: 'User not found' });
     }
     //update sessionid
@@ -104,6 +125,18 @@ exports .login = async (req, res) => {
     res.setHeader('x-session-id', sessionid);
 
     res.json({ message: 'Login successful', user, userRole: 'user',sessionId: sessionid });
+    void logActivityFromRequest(req, {
+      eventType: ACTIVITY_EVENTS.LOGIN_SUCCESS,
+      action: 'LOGIN_SUCCESS',
+      userId: user._id,
+      firebaseUid: uid,
+      statusCode: 200,
+      description: 'User logged in successfully',
+      metadata: {
+        subscription: user.subscription,
+        status: user.status,
+      },
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -126,6 +159,17 @@ exports.approveUser = async (req, res) => {
     await user.save();
 
     res.json({ message: 'User approved', user });
+    void logActivityFromRequest(req, {
+      eventType: ACTIVITY_EVENTS.USER_APPROVED,
+      action: 'USER_APPROVED',
+      statusCode: 200,
+      description: 'Admin approved user account',
+      metadata: {
+        targetUid: uid,
+        targetUserId: String(user._id),
+        subscription: user.subscription,
+      },
+    });
     sendUserApprovedEmail(user.email);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -156,6 +200,16 @@ exports.blockUser = async(req, res)=>{
     user.status='BLOCKED';
    await user.save();
     res.json({message:'user blocked successfully', user});
+    void logActivityFromRequest(req, {
+      eventType: ACTIVITY_EVENTS.USER_BLOCKED,
+      action: 'USER_BLOCKED',
+      statusCode: 200,
+      description: 'Admin blocked user account',
+      metadata: {
+        targetUid: uid,
+        targetUserId: String(user._id),
+      },
+    });
    sendUserEmailBlocking(user.email);
     
 

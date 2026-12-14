@@ -1,32 +1,49 @@
-const express = require('express');
 const mongoose = require('mongoose');
-const cors = require('cors');
 const dotenv = require('dotenv');
-const authRoutes = require('./routes/authRoutes');
-const userRoutes = require('./routes/userRoutes');
-const coursesRoutes = require('./routes/courses');
-const modulesRoutes = require('./routes/modules');
-const lessonsRoutes = require('./routes/lessons');
-const materialsRoutes = require('./routes/materials');
-const suggestionsRoutes = require('./routes/suggestions');
-const Metrics = require('./routes/metrics')
-const ambassadorRoutes = require('./routes/ambassadorRoutes');
-const ambassadorAdminRoutes = require('./routes/ambassadorAdminRoutes');
+
 dotenv.config();
 
-//console.log('GOOGLE_APP_PASSWORD loaded:', process.env.GOOGLE_APP_PASSWORD ? 'Yes' : 'No');
+const { createApp } = require('./app');
+const systemLogger = require('./services/systemLogger');
+const { logger } = require('./services/logger');
 
-const app = express();
-const port = process.env.PORT ;
+const app = createApp();
+const port = process.env.PORT;
 
-// Middleware
-app.use(cors());
-app.use(express.json());
+let server = null;
+let mongoListenersAttached = false;
 
+function attachMongooseMonitoringListeners() {
+  if (mongoListenersAttached) return;
+  mongoListenersAttached = true;
 
-// Connect to MongoDB
-mongoose.connect(process.env.MONGO_URI).then(async () => {
-  console.log('Connected to MongoDB');
+  mongoose.connection.on('connected', () => {
+    systemLogger.logMongoConnected({
+      host: mongoose.connection.host || null,
+      dbName: mongoose.connection.name || null,
+    });
+  });
+
+  mongoose.connection.on('disconnected', () => {
+    systemLogger.logMongoDisconnected({
+      host: mongoose.connection.host || null,
+      dbName: mongoose.connection.name || null,
+    });
+  });
+
+  mongoose.connection.on('reconnected', () => {
+    systemLogger.logMongoReconnected({
+      host: mongoose.connection.host || null,
+      dbName: mongoose.connection.name || null,
+    });
+  });
+
+  mongoose.connection.on('error', (err) => {
+    systemLogger.logMongoError(err, { event: 'connection_error' });
+  });
+}
+
+async function syncIndexesSafely() {
   try {
     const Ambassador = require('./models/Ambassador');
     for (const indexName of ['userId_1', 'firebaseUid_1']) {
@@ -34,35 +51,77 @@ mongoose.connect(process.env.MONGO_URI).then(async () => {
         await Ambassador.collection.dropIndex(indexName);
       } catch (indexErr) {
         if (indexErr.code !== 27 && indexErr.codeName !== 'IndexNotFound') {
-          console.warn(`Could not drop legacy ${indexName} index:`, indexErr.message);
+          logger.warn(`Could not drop legacy ${indexName} index`, { err: indexErr });
         }
       }
     }
     await Ambassador.syncIndexes();
   } catch (err) {
-    console.warn('Ambassador index sync skipped:', err.message);
+    logger.warn('Ambassador index sync skipped', { err });
   }
-}).catch(err => {
-  console.error('MongoDB connection error:', err);
-});
 
-// Routes
-app.use('/auth', authRoutes);
-app.use('/users', userRoutes);
-app.use('/courses', coursesRoutes);
-app.use('/modules', modulesRoutes);
-app.use('/lessons', lessonsRoutes);
-app.use('/materials', materialsRoutes);
-app.use('/suggestions', suggestionsRoutes);
-app.use('/metrics', Metrics);
-app.use('/api/ambassadors', ambassadorRoutes);
-app.use('/api/admin', ambassadorAdminRoutes);
+  // Ensure ActivityLog & ErrorLog indexes (including configurable TTL) are synced safely
+  for (const modelPath of ['./models/ActivityLog', './models/ErrorLog']) {
+    try {
+      const LogModel = require(modelPath);
+      await LogModel.syncIndexes();
+    } catch (err) {
+      logger.warn(`Monitoring index sync skipped for ${modelPath}`, { err });
+    }
+  }
+}
 
-app.get('/', (req, res) => {
-  res.send('Backend for Coded Mind - REGISTER -> APPROVE -> LOGIN flow');
-});
+function registerProcessHandlers() {
+  process.on('unhandledRejection', (reason) => {
+    void systemLogger.logUnhandledRejection(reason);
+  });
 
-app.listen(port, () => {
-  console.log("URI loaded:", !!process.env.MONGO_URI);
-  console.log(`Server is running on port ${port}`);
-});
+  process.on('uncaughtException', (err) => {
+    void systemLogger.logUncaughtException(err).finally(() => {
+      process.exitCode = 1;
+    });
+  });
+
+  const handleShutdown = (signal) => {
+    systemLogger.logServerShutdown(signal);
+    if (server) {
+      server.close(() => {
+        mongoose.connection.close(false).finally(() => {
+          process.exit(0);
+        });
+      });
+    } else {
+      process.exit(0);
+    }
+  };
+
+  process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+  process.on('SIGINT', () => handleShutdown('SIGINT'));
+}
+
+if (require.main === module) {
+  attachMongooseMonitoringListeners();
+  registerProcessHandlers();
+
+  mongoose
+    .connect(process.env.MONGO_URI)
+    .then(async () => {
+      await syncIndexesSafely();
+    })
+    .catch((err) => {
+      systemLogger.logMongoError(err, { event: 'initial_connect_failed' });
+    });
+
+  server = app.listen(port, () => {
+    systemLogger.logServerStartup(port, {
+      mongoUriConfigured: Boolean(process.env.MONGO_URI),
+    });
+  });
+}
+
+module.exports = {
+  app,
+  createApp,
+  attachMongooseMonitoringListeners,
+  syncIndexesSafely,
+};

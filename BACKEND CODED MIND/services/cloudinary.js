@@ -1,5 +1,6 @@
 const cloudinary = require('cloudinary').v2;
 const dotenv = require('dotenv');
+const { logMediaFailure } = require('./systemLogger');
 dotenv.config();
 
 cloudinary.config({
@@ -9,12 +10,22 @@ cloudinary.config({
 });
 
 async function uploadDataUri(dataUri, options = {}) {
-  return cloudinary.uploader.upload(dataUri, options);
+  try {
+    return await cloudinary.uploader.upload(dataUri, options);
+  } catch (err) {
+    logMediaFailure('cloudinary', 'uploadDataUri', err, { resourceType: options?.resource_type || null });
+    throw err;
+  }
 }
 
 async function destroy(publicId, options = {}) {
   if (!publicId) return { result: 'no_public_id' };
-  return cloudinary.uploader.destroy(publicId, options);
+  try {
+    return await cloudinary.uploader.destroy(publicId, options);
+  } catch (err) {
+    logMediaFailure('cloudinary', 'destroy', err, { publicId });
+    throw err;
+  }
 }
 
 module.exports = {

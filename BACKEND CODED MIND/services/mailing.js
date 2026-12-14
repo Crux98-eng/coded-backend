@@ -1,5 +1,6 @@
 const { join } = require('path');
 const { pathToFileURL } = require('url');
+const { logEmailFailure } = require('./systemLogger');
 
 /**
  * Lazily import the ESM email service implementation.
@@ -32,6 +33,9 @@ async function safeCall(methodName, payload) {
     console.error(`[mailing wrapper] Email service error (${methodName}):`, {
       message,
       stack: error?.stack,
+    });
+    logEmailFailure(methodName, error, {
+      recipient: typeof payload === 'string' ? payload : (payload?.email || payload?.to || null),
     });
     // Return a structured error object so callers won't throw unexpectedly.
     return { success: false, error: message };

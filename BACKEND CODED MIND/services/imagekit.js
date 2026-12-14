@@ -1,5 +1,6 @@
 const ImageKit = require('imagekit');
 const dotenv = require('dotenv');
+const { logMediaFailure } = require('./systemLogger');
 
 dotenv.config();
 
@@ -17,20 +18,30 @@ async function uploadBuffer(buffer, fileName, options = {}) {
     ? options.responseFields.join(',')
     : options.responseFields;
 
-  return imagekit.upload({
-    file: buffer,
-    fileName: fileName || `upload-${Date.now()}`,
-    useUniqueFileName: true,
-    folder: options.folder,
-    tags: options.tags,
+  try {
+    return await imagekit.upload({
+      file: buffer,
+      fileName: fileName || `upload-${Date.now()}`,
+      useUniqueFileName: true,
+      folder: options.folder,
+      tags: options.tags,
 
-    responseFields,
-  });
+      responseFields,
+    });
+  } catch (err) {
+    logMediaFailure('imagekit', 'uploadBuffer', err, { fileName });
+    throw err;
+  }
 }
 
 async function deleteFile(fileId) {
   if (!fileId) throw new Error("No file id provided");
-  return imagekit.deleteFile(fileId);
+  try {
+    return await imagekit.deleteFile(fileId);
+  } catch (err) {
+    logMediaFailure('imagekit', 'deleteFile', err, { fileId });
+    throw err;
+  }
 }
 
 module.exports = {

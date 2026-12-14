@@ -1,4 +1,5 @@
 const Course = require('../models/Course');
+const { ACTIVITY_EVENTS, logActivityFromRequest } = require('../services/activityLogger');
 
 exports.createCourse = async (req, res) => {
   try {
@@ -22,6 +23,16 @@ exports.getCourse = async (req, res) => {
   try {
     const course = await Course.findById(req.params.id).lean();
     if (!course) return res.status(404).json({ error: 'Course not found' });
+    void logActivityFromRequest(req, {
+      eventType: ACTIVITY_EVENTS.COURSE_ACCESSED,
+      action: 'COURSE_ACCESSED',
+      statusCode: 200,
+      description: 'Course details accessed',
+      metadata: {
+        courseId: String(course._id),
+        title: course.title || null,
+      },
+    });
     return res.status(200).json(course);
   } catch (err) {
     return res.status(500).json({ error: err.message });

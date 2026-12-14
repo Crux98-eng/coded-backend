@@ -7,6 +7,8 @@ const { PutObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3");
 
 const crypto = require("crypto");
 const r2 = require("../config/R2");
+const { ACTIVITY_EVENTS, logActivityFromRequest } = require("../services/activityLogger");
+const { logMediaFailure } = require("../services/systemLogger");
 
 const uploadLessonMediaToR2 = async (file) => {
   if (!file) throw new Error("Video file is required");
@@ -25,7 +27,12 @@ const uploadLessonMediaToR2 = async (file) => {
     ContentType: file.mimetype,
   });
 
-  await r2.send(command);
+  try {
+    await r2.send(command);
+  } catch (err) {
+    logMediaFailure("cloudflare-r2", "uploadLessonMediaToR2", err, { key });
+    throw err;
+  }
 
   return {
     key,
@@ -126,6 +133,19 @@ exports.getLesson = async (req, res) => {
   try {
     const lesson = await Lesson.findById(req.params.id).lean();
     if (!lesson) return res.status(404).json({ error: "Lesson not found" });
+    void logActivityFromRequest(req, {
+      eventType: ACTIVITY_EVENTS.LESSON_ACCESSED,
+      action: lesson.videoUrl ? ACTIVITY_EVENTS.VIDEO_ACCESS_ATTEMPT : "LESSON_ACCESSED",
+      statusCode: 200,
+      description: "Lesson accessed",
+      metadata: {
+        lessonId: String(lesson._id),
+        courseId: lesson.courseId ? String(lesson.courseId) : null,
+        moduleId: lesson.moduleId ? String(lesson.moduleId) : null,
+        hasVideo: Boolean(lesson.videoUrl),
+        storageType: lesson.storageType || null,
+      },
+    });
     return res.status(200).json(lesson);
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -172,6 +192,10 @@ exports.deleteLesson = async (req, res) => {
       }
     } catch (e) {
       console.error("Media delete error (lesson):", e.message || e);
+      logMediaFailure("cloudflare-r2", "deleteLessonMedia", e, {
+        lessonId: String(lesson._id),
+        storageKey: lesson.storageKey || null,
+      });
     }
 
     return res.status(200).json({ message: "Lesson deleted" });
